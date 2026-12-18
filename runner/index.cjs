@@ -65,6 +65,11 @@ async function api(pathname, options = {}) {
   return body
 }
 
+function formatKnownHostsEntry(hostname, port) {
+  if (port === 22) return hostname
+  return `[${hostname}]:${port}`
+}
+
 function writeKnownHosts(dir, payload) {
   if (process.env.RUNNER_KNOWN_HOSTS === 'system') return null
   const file = path.join(dir, 'known_hosts')
@@ -73,8 +78,8 @@ function writeKnownHosts(dir, payload) {
     const keys = Array.isArray(host.host_keys) ? host.host_keys : []
     if (!keys.length) throw new Error(`${name} has no approved host keys`)
     for (const key of keys) {
-      lines.push(`[${name}]:${host.port} ${key}`)
-      if (host.address && host.address !== name) lines.push(`[${host.address}]:${host.port} ${key}`)
+      lines.push(`${formatKnownHostsEntry(name, host.port)} ${key}`)
+      if (host.address && host.address !== name) lines.push(`${formatKnownHostsEntry(host.address, host.port)} ${key}`)
     }
   }
   fs.writeFileSync(file, lines.join('\n') + '\n', { mode: 0o600 })
@@ -251,4 +256,4 @@ if (require.main === module) {
   loop()
 }
 
-module.exports = { runnerOptions, listInventoryHosts }
+module.exports = { runnerOptions, listInventoryHosts, formatKnownHostsEntry }
