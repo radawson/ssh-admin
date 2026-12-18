@@ -98,7 +98,11 @@ export type InterpretedResults = {
 export function interpretResults(input: {
   jobType: 'APPLY' | 'CHECK' | 'HOSTKEY_SCAN'
   payload: { hosts?: Record<string, { accounts?: ApplyAccount[] }> }
-  results: { records?: { host?: string; ok?: boolean }[]; hostKeys?: Record<string, string[]> } | null
+  results: {
+    records?: { host?: string; ok?: boolean; unreachable?: boolean; task?: string; msg?: string }[]
+    hostKeys?: Record<string, string[]>
+    stats?: Record<string, { unreachable?: number; failures?: number; ok?: number; changed?: number; skipped?: number }>
+  } | null
   ok: boolean
 }): InterpretedResults {
   if (input.jobType === 'HOSTKEY_SCAN') {
@@ -106,10 +110,19 @@ export function interpretResults(input: {
     return { updateActual: false, accounts: [], keys: [], hostKeys }
   }
   const records = Array.isArray(input.results?.records) ? input.results.records : []
+  const stats = input.results?.stats && typeof input.results.stats === 'object' ? input.results.stats : {}
   const failed = new Set(records.filter((record) => record && record.ok === false && record.host).map((record) => record.host as string))
-  if (!input.ok) {
+
+  for (const [host, summary] of Object.entries(stats)) {
+    if ((summary.unreachable ?? 0) > 0 || (summary.failures ?? 0) > 0) {
+      failed.add(host)
+    }
+  }
+
+  if (!input.ok && records.length === 0 && Object.keys(stats).length === 0) {
     for (const name of Object.keys(input.payload.hosts || {})) failed.add(name)
   }
+
   const accounts: InterpretedResults['accounts'] = []
   const keys: InterpretedResults['keys'] = []
   for (const [name, host] of Object.entries(input.payload.hosts || {})) {

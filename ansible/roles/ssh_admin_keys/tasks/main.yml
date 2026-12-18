@@ -29,6 +29,7 @@
   ansible.builtin.command:
     argv: ["id", "-u", "{{ item.name }}"]
   register: ssh_admin_uid
+  check_mode: false
   changed_when: false
   failed_when: false
   loop: "{{ ssh_admin_accounts }}"
@@ -73,6 +74,7 @@
   ansible.builtin.command:
     argv: ["getent", "shadow", "{{ item.name }}"]
   register: ssh_admin_shadow
+  check_mode: false
   changed_when: false
   failed_when: false
   loop: "{{ ssh_admin_accounts }}"
@@ -98,6 +100,7 @@
   ansible.builtin.command:  # noqa: command-instead-of-module
     argv: ["chage", "-l", "{{ item.name }}"]
   register: ssh_admin_chage
+  check_mode: false
   changed_when: false
   loop: "{{ ssh_admin_accounts }}"
   when:
@@ -112,7 +115,7 @@
   loop: "{{ ssh_admin_chage.results | default([]) }}"
   when:
     - item.stdout is defined
-    - "'never' not in (item.stdout | lower)"
+    - not (item.stdout is search('(?im)^Account expires\\s*:\\s*never\\s*$'))
   changed_when: true
   loop_control:
     label: "{{ item.item.name | default('account') }}"
@@ -186,6 +189,7 @@
     key: "{{ item.1 }}"
     state: absent
   loop: "{{ ssh_admin_accounts | subelements('keys_absent', skip_missing=True) }}"
+  when: item.0.name in (ssh_admin_uid.results | selectattr('rc', 'equalto', 0) | map(attribute='item.name') | list)
   loop_control:
     label: "{{ item.0.name }}"
 

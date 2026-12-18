@@ -22,13 +22,33 @@ class CallbackModule(CallbackBase):
     def _host(self, result):
         return result._host.get_name()
 
-    def v2_runner_on_ok(self, result):
-        if result._task.get_name() != "ssh_admin_result":
-            return
+    def _is_result_task(self, result):
+        task_name = result._task.get_name()
+        return task_name == "ssh_admin_result" or task_name.endswith(" : ssh_admin_result")
+
+    def _process_result_msg(self, result, host):
         msg = result._result.get("msg") or {}
         if not isinstance(msg, dict):
             msg = {"msg": msg}
-        self.records.append({"host": self._host(result), "ok": True, **msg})
+        self.records.append({"host": host, "ok": True, **msg})
+
+    def v2_runner_on_ok(self, result):
+        if not self._is_result_task(result):
+            return
+        loop_results = result._result.get("results")
+        if loop_results and isinstance(loop_results, list):
+            for item in loop_results:
+                msg = item.get("msg") or {}
+                if not isinstance(msg, dict):
+                    msg = {"msg": msg}
+                self.records.append({"host": self._host(result), "ok": True, **msg})
+        else:
+            self._process_result_msg(result, self._host(result))
+
+    def v2_runner_item_on_ok(self, result):
+        if not self._is_result_task(result):
+            return
+        self._process_result_msg(result, self._host(result))
 
     def v2_runner_on_failed(self, result, ignore_errors=False):
         self.records.append(
@@ -37,6 +57,17 @@ class CallbackModule(CallbackBase):
                 "ok": False,
                 "task": result._task.get_name(),
                 "msg": result._result.get("msg") or result._result.get("stderr") or "failed",
+            }
+        )
+
+    def v2_runner_on_unreachable(self, result):
+        self.records.append(
+            {
+                "host": self._host(result),
+                "ok": False,
+                "task": result._task.get_name(),
+                "msg": result._result.get("msg") or "unreachable",
+                "unreachable": True,
             }
         )
 
