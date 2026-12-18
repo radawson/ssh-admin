@@ -1,0 +1,65 @@
+---
+- name: Verify the re-enabled account and the untouched shared account
+  hosts: all
+  gather_facts: false
+  become: true
+  tasks:
+    - name: Personal account exists
+      ansible.builtin.command:
+        argv: ["id", "jdoe"]
+      changed_when: false
+
+    - name: Password field is a star, which still allows keys when PAM is off
+      ansible.builtin.command:
+        argv: ["getent", "shadow", "jdoe"]
+      register: ssh_admin_shadow
+      changed_when: false
+
+    - name: Star password was set
+      ansible.builtin.assert:
+        that:
+          - ssh_admin_shadow.stdout.split(':')[1] == '*'
+
+    - name: Expiry was cleared
+      ansible.builtin.command:
+        argv: ["chage", "-l", "jdoe"]
+      register: ssh_admin_chage
+      changed_when: false
+
+    - name: Account does not expire
+      ansible.builtin.assert:
+        that:
+          - "'never' in (ssh_admin_chage.stdout | lower)"
+
+    - name: Authorized key was installed
+      ansible.builtin.slurp:
+        src: /home/jdoe/.ssh/authorized_keys
+      register: ssh_admin_auth
+
+    - name: Key line is present
+      ansible.builtin.assert:
+        that:
+          - "'ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAINvnouD5CazPdIbCTch8XI0uAqq7VRikmp+cnfLxa9vn' in (ssh_admin_auth.content | b64decode)"
+
+    - name: Shared account still exists and was not given a star password by the role
+      ansible.builtin.command:
+        argv: ["getent", "shadow", "sharedacct"]
+      register: ssh_admin_shared
+      changed_when: false
+
+    - name: Shared account password field was not replaced
+      ansible.builtin.assert:
+        that:
+          - ssh_admin_shared.stdout.split(':')[1] == '!'
+
+    - name: A missing shared account is not created
+      ansible.builtin.command:
+        argv: ["id", "notcreated"]
+      register: ssh_admin_missing
+      failed_when: false
+      changed_when: false
+
+    - name: Missing shared name was not created
+      ansible.builtin.assert:
+        that:
+          - ssh_admin_missing.rc != 0

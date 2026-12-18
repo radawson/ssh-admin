@@ -1,0 +1,21 @@
+---
+- name: Prepare a pre-existing shared account
+  hosts: all
+  gather_facts: false
+  become: true
+  tasks:
+    - name: Install account tools
+      ansible.builtin.raw: apt-get update && apt-get install -y passwd openssh-client
+      changed_when: true
+
+    - name: Create the shared account out of band
+      ansible.builtin.user:
+        name: sharedacct
+        state: present
+        create_home: true
+        shell: /bin/bash
+
+    - name: Give the shared account a locked password the role must not replace
+      ansible.builtin.command:
+        argv: ["usermod", "-p", "!", "sharedacct"]
+      changed_when: true

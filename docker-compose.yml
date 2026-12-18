@@ -1,0 +1,23 @@
+# Local development database only. Production uses an existing Postgres
+# cluster (for example Patroni) via DATABASE_URL. Do not point this file at
+# production.
+services:
+  db:
+    image: postgres:18
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: sshadmin
+      POSTGRES_USER: sshadmin
+      POSTGRES_PASSWORD: devpassword
+    ports:
+      - "5433:5432"
+    volumes:
+      - db_data:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U sshadmin -d sshadmin"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+volumes:
+  db_data:

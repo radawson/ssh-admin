@@ -1,0 +1,17 @@
+[Unit]
+Description=SSH Admin pull runner
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=ssh-admin-runner
+WorkingDirectory=/opt/ssh-admin
+EnvironmentFile=/etc/ssh-admin/runner.env
+ExecStart=/usr/bin/node /opt/ssh-admin/runner/index.cjs
+Restart=on-failure
+RestartSec=5
+NoNewPrivileges=true
+
+[Install]
+WantedBy=multi-user.target

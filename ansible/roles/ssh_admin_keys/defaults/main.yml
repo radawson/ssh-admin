@@ -1,0 +1,6 @@
+---
+ssh_admin_accounts: []
+ssh_admin_min_uid: 1000
+ssh_admin_shell: /bin/bash
+ssh_admin_protected_accounts:
+  - root

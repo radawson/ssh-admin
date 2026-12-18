@@ -1,0 +1,10 @@
+[Unit]
+Description=Hourly SSH Admin maintenance
+
+[Timer]
+OnCalendar=hourly
+Persistent=true
+Unit=ssh-admin-maintenance.service
+
+[Install]
+WantedBy=timers.target

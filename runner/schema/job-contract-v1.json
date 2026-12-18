@@ -1,0 +1,75 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://example.invalid/ssh-admin/job-contract-v1.json",
+  "title": "ssh-admin job contract v1",
+  "oneOf": [
+    {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["version", "hosts"],
+      "properties": {
+        "version": { "const": 1 },
+        "hosts": {
+          "type": "object",
+          "minProperties": 1,
+          "additionalProperties": { "$ref": "#/$defs/host" }
+        }
+      }
+    },
+    {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["version", "scan"],
+      "properties": {
+        "version": { "const": 1 },
+        "scan": {
+          "type": "array",
+          "minItems": 1,
+          "items": { "$ref": "#/$defs/scan" }
+        }
+      }
+    }
+  ],
+  "$defs": {
+    "host": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["address", "port", "accounts", "ca"],
+      "properties": {
+        "address": { "type": "string", "minLength": 1 },
+        "port": { "type": "integer", "minimum": 1, "maximum": 65535 },
+        "host_keys": { "type": "array", "items": { "type": "string" } },
+        "accounts": { "type": "array", "items": { "$ref": "#/$defs/account" } },
+        "ca": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["enabled"],
+          "properties": { "enabled": { "const": false } }
+        }
+      }
+    },
+    "account": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "mode", "state", "terminate_sessions", "keys_present", "keys_absent"],
+      "properties": {
+        "name": { "type": "string", "pattern": "^[a-z_][a-z0-9_-]{0,31}$" },
+        "mode": { "enum": ["personal", "shared"] },
+        "state": { "enum": ["present", "locked"] },
+        "terminate_sessions": { "type": "boolean" },
+        "keys_present": { "type": "array", "items": { "type": "string" } },
+        "keys_absent": { "type": "array", "items": { "type": "string" } }
+      }
+    },
+    "scan": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "address", "port"],
+      "properties": {
+        "name": { "type": "string" },
+        "address": { "type": "string" },
+        "port": { "type": "integer", "minimum": 1, "maximum": 65535 }
+      }
+    }
+  }
+}

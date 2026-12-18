@@ -1,0 +1,51 @@
+{
+  "name": "ssh-admin",
+  "description": "Admin web app for per-user SSH keys, groups, and server access",
+  "version": "0.1.0",
+  "private": true,
+  "scripts": {
+    "dev": "next dev -p 3010",
+    "build": "next build",
+    "start": "next start",
+    "lint": "eslint .",
+    "postinstall": "prisma generate",
+    "typecheck": "tsc --noEmit",
+    "test": "jest --runInBand"
+  },
+  "dependencies": {
+    "@prisma/adapter-pg": "^7.10.1",
+    "@prisma/client": "^7.10.1",
+    "dotenv": "^18.0.10",
+    "lucide-react": "^1.94.0",
+    "next": "16.5.3",
+    "next-auth": "^4.24.15",
+    "pg": "^8.23.1",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "react-hot-toast": "^2.6.1",
+    "tailwindcss": "^4.3.5",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@tailwindcss/postcss": "^4.3.5",
+    "@types/jest": "^30.0.0",
+    "@types/node": "^26",
+    "@types/pg": "^8.23.1",
+    "@types/react": "19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "eslint": "10.17.0",
+    "eslint-config-next": "16.5.3",
+    "jest": "^30.5.2",
+    "prisma": "^7.10.1",
+    "typescript": "~6.0.3"
+  },
+  "engines": {
+    "node": "^22.18.0 || >=24.0.0"
+  },
+  "allowScripts": {
+    "@parcel/watcher@2.6.0": true,
+    "@prisma/engines@7.10.1": true,
+    "prisma@7.10.1": true,
+    "unrs-resolver@1.12.2": true
+  }
+}

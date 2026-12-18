@@ -1,0 +1,336 @@
+generator client {
+  provider = "prisma-client-js"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum Source {
+  MANUAL
+  KEYCLOAK
+  NETBOX
+}
+
+enum KeyStatus {
+  ACTIVE
+  EXPIRED
+  REVOKED
+}
+
+enum AccountDesired {
+  PRESENT
+  LOCKED
+}
+
+enum AccountActual {
+  UNKNOWN
+  PRESENT
+  LOCKED
+  FAILED
+}
+
+enum InstallDesired {
+  PRESENT
+  ABSENT
+}
+
+enum InstallActual {
+  PENDING
+  INSTALLED
+  REMOVED
+  FAILED
+}
+
+enum InstallMethod {
+  ANSIBLE
+  MANUAL
+}
+
+enum AccountMode {
+  PERSONAL
+  SHARED
+}
+
+enum HostKeyStatus {
+  UNKNOWN
+  PENDING
+  APPROVED
+  MISMATCH
+}
+
+enum JobType {
+  APPLY
+  CHECK
+  HOSTKEY_SCAN
+}
+
+enum JobStatus {
+  QUEUED
+  CLAIMED
+  RUNNING
+  SUCCEEDED
+  FAILED
+}
+
+enum SyncSource {
+  KEYCLOAK
+  NETBOX
+}
+
+enum SyncStatus {
+  RUNNING
+  SUCCEEDED
+  FAILED
+}
+
+model AdminUser {
+  id          String   @id
+  name        String
+  email       String   @unique
+  lastLoginAt DateTime @default(now())
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  auditLogs   AuditLog[]
+  createdKeys SshKey[]       @relation("KeyCreatedBy")
+  createdJobs DeployJob[]    @relation("JobCreatedBy")
+  forceLocks  AccountState[] @relation("ForceLockedBy")
+}
+
+model SshUser {
+  id           String   @id @default(uuid())
+  username     String   @unique
+  displayName  String
+  email        String?
+  unixUsername String?  @unique
+  keycloakSub  String?  @unique
+  source       Source   @default(MANUAL)
+  enabled      Boolean  @default(true)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  keys        SshKey[]
+  memberships GroupMember[]
+  grants      AccessGrant[]
+
+  @@index([enabled])
+  @@index([source])
+}
+
+model Group {
+  id           String   @id @default(uuid())
+  name         String   @unique
+  description  String?
+  source       Source   @default(MANUAL)
+  keycloakPath String?  @unique
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  members GroupMember[]
+  grants  AccessGrant[]
+}
+
+model GroupMember {
+  groupId   String
+  sshUserId String
+  createdAt DateTime @default(now())
+
+  group Group   @relation(fields: [groupId], references: [id], onDelete: Cascade)
+  user  SshUser @relation(fields: [sshUserId], references: [id], onDelete: Cascade)
+
+  @@id([groupId, sshUserId])
+  @@index([sshUserId])
+}
+
+model SshKey {
+  id            String    @id @default(uuid())
+  sshUserId     String
+  type          String    @default("ed25519")
+  publicKey     String    @db.Text
+  fingerprint   String    @unique
+  comment       String
+  escrow        Boolean   @default(true)
+  encPrivateKey String?   @db.Text
+  encPassphrase String?   @db.Text
+  hasPassphrase Boolean   @default(false)
+  kekVersion    Int       @default(1)
+  status        KeyStatus @default(ACTIVE)
+  expiresAt     DateTime?
+  revokedAt     DateTime?
+  createdById   String?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  user          SshUser           @relation(fields: [sshUserId], references: [id], onDelete: Cascade)
+  createdBy     AdminUser?        @relation("KeyCreatedBy", fields: [createdById], references: [id])
+  downloads     OneTimeDownload[]
+  installations KeyInstallation[]
+
+  @@index([sshUserId])
+  @@index([status])
+  @@index([expiresAt])
+}
+
+model OneTimeDownload {
+  id        String    @id @default(uuid())
+  keyId     String
+  tokenHash String    @unique
+  expiresAt DateTime
+  usedAt    DateTime?
+  createdAt DateTime  @default(now())
+
+  key SshKey @relation(fields: [keyId], references: [id], onDelete: Cascade)
+
+  @@index([keyId])
+  @@index([expiresAt])
+}
+
+model Server {
+  id              String        @id @default(uuid())
+  name            String        @unique
+  address         String
+  port            Int           @default(22)
+  tags            String[]
+  enabled         Boolean       @default(true)
+  // Phase 2 hook. Hidden in the UI and always false in v1.
+  useCa           Boolean       @default(false)
+  source          Source        @default(MANUAL)
+  netboxId        String?       @unique
+  hostKeys        Json?
+  pendingHostKeys Json?
+  hostKeyStatus   HostKeyStatus @default(UNKNOWN)
+  createdAt       DateTime      @default(now())
+  updatedAt       DateTime      @updatedAt
+
+  grants        AccessGrant[]
+  accounts      AccountState[]
+  installations KeyInstallation[]
+
+  @@index([enabled])
+  @@index([source])
+}
+
+model AccessGrant {
+  id          String      @id @default(uuid())
+  sshUserId   String?
+  groupId     String?
+  serverId    String?
+  tag         String?
+  accountMode AccountMode
+  remoteUser  String?
+  createdAt   DateTime    @default(now())
+
+  user   SshUser? @relation(fields: [sshUserId], references: [id], onDelete: Cascade)
+  group  Group?   @relation(fields: [groupId], references: [id], onDelete: Cascade)
+  server Server?  @relation(fields: [serverId], references: [id], onDelete: Cascade)
+
+  @@index([sshUserId])
+  @@index([groupId])
+  @@index([serverId])
+  @@index([tag])
+}
+
+model AccountState {
+  id                String         @id @default(uuid())
+  serverId          String
+  account           String
+  desired           AccountDesired
+  actual            AccountActual  @default(UNKNOWN)
+  forceLocked       Boolean        @default(false)
+  forceLockedReason String?
+  forceLockedById   String?
+  forceLockedAt     DateTime?
+  lastJobId         String?
+  updatedAt         DateTime       @updatedAt
+
+  server        Server     @relation(fields: [serverId], references: [id], onDelete: Cascade)
+  forceLockedBy AdminUser? @relation("ForceLockedBy", fields: [forceLockedById], references: [id])
+
+  @@unique([serverId, account])
+  @@index([desired])
+}
+
+model KeyInstallation {
+  id             String         @id @default(uuid())
+  keyId          String
+  serverId       String
+  account        String
+  desired        InstallDesired
+  actual         InstallActual  @default(PENDING)
+  method         InstallMethod?
+  lastJobId      String?
+  lastVerifiedAt DateTime?
+  updatedAt      DateTime       @updatedAt
+
+  key    SshKey @relation(fields: [keyId], references: [id], onDelete: Cascade)
+  server Server @relation(fields: [serverId], references: [id], onDelete: Cascade)
+
+  @@unique([keyId, serverId, account])
+  @@index([serverId])
+  @@index([desired])
+}
+
+model Runner {
+  id         String    @id @default(uuid())
+  name       String    @unique
+  tokenHash  String    @unique
+  scopes     String[]
+  lastSeenAt DateTime?
+  createdAt  DateTime  @default(now())
+  revokedAt  DateTime?
+
+  jobs DeployJob[]
+}
+
+model DeployJob {
+  id          String    @id @default(uuid())
+  type        JobType
+  status      JobStatus @default(QUEUED)
+  payload     Json
+  log         String    @default("") @db.Text
+  results     Json?
+  claimedById String?
+  createdById String?
+  error       String?   @db.Text
+  createdAt   DateTime  @default(now())
+  claimedAt   DateTime?
+  startedAt   DateTime?
+  finishedAt  DateTime?
+
+  claimedBy Runner?    @relation(fields: [claimedById], references: [id])
+  createdBy AdminUser? @relation("JobCreatedBy", fields: [createdById], references: [id])
+
+  @@index([status, createdAt])
+}
+
+model SyncRun {
+  id         String     @id @default(uuid())
+  source     SyncSource
+  status     SyncStatus
+  stats      Json
+  warnings   Json
+  error      String?    @db.Text
+  startedAt  DateTime   @default(now())
+  finishedAt DateTime?
+
+  @@index([source, startedAt])
+}
+
+model AuditLog {
+  id         String   @id @default(uuid())
+  actorId    String?
+  action     String
+  entityType String
+  entityId   String?
+  details    Json
+  ip         String?
+  createdAt  DateTime @default(now())
+
+  actor AdminUser? @relation(fields: [actorId], references: [id])
+
+  @@index([createdAt])
+  @@index([action])
+  @@index([entityType, entityId])
+}

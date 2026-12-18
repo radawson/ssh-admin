@@ -1,0 +1,12 @@
+---
+galaxy_info:
+  author: ssh-admin
+  description: Create personal accounts and install per-user SSH public keys.
+  license: MIT
+  min_ansible_version: "2.15"
+  platforms:
+    - name: Debian
+      versions: ["all"]
+    - name: EL
+      versions: ["all"]
+dependencies: []

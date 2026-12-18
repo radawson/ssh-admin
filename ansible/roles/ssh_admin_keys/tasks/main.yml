@@ -1,0 +1,201 @@
+---
+- name: Require an account list
+  ansible.builtin.assert:
+    that:
+      - ssh_admin_accounts is sequence
+    quiet: true
+
+- name: Reject protected or invalid account names
+  ansible.builtin.assert:
+    that:
+      - item.name is match('^[a-z_][a-z0-9_-]{0,31}$')
+      - item.name not in ssh_admin_protected_accounts
+    fail_msg: "Refusing to manage account {{ item.name }}"
+  loop: "{{ ssh_admin_accounts }}"
+  loop_control:
+    label: "{{ item.name }}"
+
+- name: Refuse session termination on shared accounts
+  ansible.builtin.assert:
+    that:
+      - not (item.terminate_sessions | bool)
+    fail_msg: "Refusing terminate_sessions on shared account {{ item.name }}"
+  when: item.mode == 'shared'
+  loop: "{{ ssh_admin_accounts }}"
+  loop_control:
+    label: "{{ item.name }}"
+
+- name: Look up existing account UIDs
+  ansible.builtin.command:
+    argv: ["id", "-u", "{{ item.name }}"]
+  register: ssh_admin_uid
+  changed_when: false
+  failed_when: false
+  loop: "{{ ssh_admin_accounts }}"
+  loop_control:
+    label: "{{ item.name }}"
+
+- name: Refuse existing accounts below the minimum UID
+  ansible.builtin.assert:
+    that:
+      - (item.stdout | int) >= (ssh_admin_min_uid | int)
+    fail_msg: "Account {{ item.item.name }} UID {{ item.stdout }} is below {{ ssh_admin_min_uid }}"
+  when: item.rc == 0
+  loop: "{{ ssh_admin_uid.results }}"
+  loop_control:
+    label: "{{ item.item.name }}"
+
+- name: Shared accounts must already exist
+  ansible.builtin.assert:
+    that:
+      - item.rc == 0
+    fail_msg: "Shared account {{ item.item.name }} does not exist; refusing to create it"
+  when: item.item.mode == 'shared'
+  loop: "{{ ssh_admin_uid.results }}"
+  loop_control:
+    label: "{{ item.item.name }}"
+
+- name: Create personal accounts that should be present
+  ansible.builtin.user:
+    name: "{{ item.name }}"
+    state: present
+    shell: "{{ ssh_admin_shell }}"
+    create_home: true
+    system: false
+  loop: "{{ ssh_admin_accounts }}"
+  when:
+    - item.mode == 'personal'
+    - item.state == 'present'
+  loop_control:
+    label: "{{ item.name }}"
+
+- name: Read the shadow entry for present personal accounts
+  ansible.builtin.command:
+    argv: ["getent", "shadow", "{{ item.name }}"]
+  register: ssh_admin_shadow
+  changed_when: false
+  failed_when: false
+  loop: "{{ ssh_admin_accounts }}"
+  when:
+    - item.mode == 'personal'
+    - item.state == 'present'
+  loop_control:
+    label: "{{ item.name }}"
+
+- name: Set an unusable password field of star
+  ansible.builtin.command:  # noqa: command-instead-of-module
+    argv: ["usermod", "-p", "*", "{{ item.item.name }}"]
+  loop: "{{ ssh_admin_shadow.results | default([]) }}"
+  when:
+    - item.rc is defined
+    - item.rc == 0
+    - (item.stdout.split(':')[1] | default('')) != '*'
+  changed_when: true
+  loop_control:
+    label: "{{ item.item.name | default('account') }}"
+
+- name: Read account expiry
+  ansible.builtin.command:  # noqa: command-instead-of-module
+    argv: ["chage", "-l", "{{ item.name }}"]
+  register: ssh_admin_chage
+  changed_when: false
+  loop: "{{ ssh_admin_accounts }}"
+  when:
+    - item.mode == 'personal'
+    - item.state == 'present'
+  loop_control:
+    label: "{{ item.name }}"
+
+- name: Clear account expiry so a previous lock does not block key login
+  ansible.builtin.command:  # noqa: command-instead-of-module
+    argv: ["chage", "-E", "-1", "{{ item.item.name }}"]
+  loop: "{{ ssh_admin_chage.results | default([]) }}"
+  when:
+    - item.stdout is defined
+    - "'never' not in (item.stdout | lower)"
+  changed_when: true
+  loop_control:
+    label: "{{ item.item.name | default('account') }}"
+
+- name: Lock personal accounts that should be absent
+  ansible.builtin.user:
+    name: "{{ item.item.name }}"
+    password_lock: true
+  loop: "{{ ssh_admin_uid.results }}"
+  when:
+    - item.rc == 0
+    - item.item.mode == 'personal'
+    - item.item.state == 'locked'
+  loop_control:
+    label: "{{ item.item.name }}"
+
+- name: Expire locked personal accounts
+  ansible.builtin.command:  # noqa: command-instead-of-module
+    argv: ["chage", "-E", "0", "{{ item.item.name }}"]
+  loop: "{{ ssh_admin_uid.results }}"
+  when:
+    - item.rc == 0
+    - item.item.mode == 'personal'
+    - item.item.state == 'locked'
+  changed_when: true
+  loop_control:
+    label: "{{ item.item.name }}"
+
+- name: End sessions for personal accounts being locked
+  ansible.builtin.command:  # noqa: command-instead-of-module
+    argv: ["loginctl", "terminate-user", "{{ item.item.name }}"]
+  loop: "{{ ssh_admin_uid.results }}"
+  when:
+    - item.rc == 0
+    - item.item.mode == 'personal'
+    - item.item.state == 'locked'
+    - item.item.terminate_sessions | bool
+  failed_when: false
+  changed_when: false
+  loop_control:
+    label: "{{ item.item.name }}"
+
+- name: End remaining processes for personal accounts being locked
+  ansible.builtin.command:  # noqa: command-instead-of-module
+    argv: ["pkill", "-KILL", "-u", "{{ item.item.name }}"]
+  loop: "{{ ssh_admin_uid.results }}"
+  when:
+    - item.rc == 0
+    - item.item.mode == 'personal'
+    - item.item.state == 'locked'
+    - item.item.terminate_sessions | bool
+  failed_when: false
+  changed_when: false
+  loop_control:
+    label: "{{ item.item.name }}"
+
+- name: Install authorized keys without removing unmanaged keys
+  ansible.posix.authorized_key:
+    user: "{{ item.0.name }}"
+    key: "{{ item.1 }}"
+    state: present
+    exclusive: false
+  loop: "{{ ssh_admin_accounts | subelements('keys_present', skip_missing=True) }}"
+  when: item.0.state == 'present'
+  loop_control:
+    label: "{{ item.0.name }}"
+
+- name: Remove authorized keys that are no longer granted
+  ansible.posix.authorized_key:
+    user: "{{ item.0.name }}"
+    key: "{{ item.1 }}"
+    state: absent
+  loop: "{{ ssh_admin_accounts | subelements('keys_absent', skip_missing=True) }}"
+  loop_control:
+    label: "{{ item.0.name }}"
+
+- name: ssh_admin_result
+  ansible.builtin.debug:
+    msg:
+      account: "{{ item.name }}"
+      mode: "{{ item.mode }}"
+      state: "{{ item.state }}"
+      ok: true
+  loop: "{{ ssh_admin_accounts }}"
+  loop_control:
+    label: "{{ item.name }}"

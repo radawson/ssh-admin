@@ -1,0 +1,7 @@
+---
+- name: Apply the SSH admin key contract
+  hosts: all
+  gather_facts: false
+  become: true
+  roles:
+    - role: ssh_admin_keys

@@ -1,0 +1,7 @@
+[Unit]
+Description=SSH Admin maintenance sweep
+
+[Service]
+Type=oneshot
+WorkingDirectory=/opt/ssh-admin
+ExecStart=/bin/bash /opt/ssh-admin/deploy/maintenance.sh

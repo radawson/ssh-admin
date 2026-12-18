@@ -1,0 +1,81 @@
+---
+- name: Create a personal account and install a key
+  hosts: all
+  gather_facts: false
+  become: true
+  tasks:
+    - name: Apply present state
+      ansible.builtin.include_role:
+        name: ssh_admin_keys
+      vars:
+        ssh_admin_accounts:
+          - name: jdoe
+            mode: personal
+            state: present
+            terminate_sessions: false
+            keys_present:
+              - "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAINvnouD5CazPdIbCTch8XI0uAqq7VRikmp+cnfLxa9vn molecule"
+            keys_absent: []
+          - name: sharedacct
+            mode: shared
+            state: present
+            terminate_sessions: false
+            keys_present:
+              - "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAINvnouD5CazPdIbCTch8XI0uAqq7VRikmp+cnfLxa9vn molecule"
+            keys_absent: []
+
+    - name: Lock the personal account and end sessions
+      ansible.builtin.include_role:
+        name: ssh_admin_keys
+      vars:
+        ssh_admin_accounts:
+          - name: jdoe
+            mode: personal
+            state: locked
+            terminate_sessions: true
+            keys_present: []
+            keys_absent:
+              - "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAINvnouD5CazPdIbCTch8XI0uAqq7VRikmp+cnfLxa9vn molecule"
+
+    - name: Confirm the lock set an expiry
+      ansible.builtin.command:
+        argv: ["chage", "-l", "jdoe"]
+      register: ssh_admin_locked
+      changed_when: false
+
+    - name: Locked account is expired
+      ansible.builtin.assert:
+        that:
+          - "'1970' in ssh_admin_locked.stdout or 'expired' in (ssh_admin_locked.stdout | lower)"
+
+    - name: Lock without asking for session termination
+      ansible.builtin.include_role:
+        name: ssh_admin_keys
+      vars:
+        ssh_admin_accounts:
+          - name: jdoe
+            mode: personal
+            state: locked
+            terminate_sessions: false
+            keys_present: []
+            keys_absent: []
+
+    - name: Re-enable the personal account
+      ansible.builtin.include_role:
+        name: ssh_admin_keys
+      vars:
+        ssh_admin_accounts:
+          - name: jdoe
+            mode: personal
+            state: present
+            terminate_sessions: false
+            keys_present:
+              - "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAINvnouD5CazPdIbCTch8XI0uAqq7VRikmp+cnfLxa9vn molecule"
+            keys_absent: []
+          - name: sharedacct
+            mode: shared
+            state: present
+            terminate_sessions: false
+            keys_present:
+              - "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAINvnouD5CazPdIbCTch8XI0uAqq7VRikmp+cnfLxa9vn molecule"
+            keys_absent: []
