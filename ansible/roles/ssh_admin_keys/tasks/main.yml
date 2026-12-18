@@ -102,6 +102,7 @@
   register: ssh_admin_chage
   check_mode: false
   changed_when: false
+  failed_when: false
   loop: "{{ ssh_admin_accounts }}"
   when:
     - item.mode == 'personal'
@@ -114,6 +115,8 @@
     argv: ["chage", "-E", "-1", "{{ item.item.name }}"]
   loop: "{{ ssh_admin_chage.results | default([]) }}"
   when:
+    - item.rc is defined
+    - item.rc == 0
     - item.stdout is defined
     - not (item.stdout is search('(?im)^Account expires\\s*:\\s*never\\s*$'))
   changed_when: true
@@ -189,7 +192,10 @@
     key: "{{ item.1 }}"
     state: absent
   loop: "{{ ssh_admin_accounts | subelements('keys_absent', skip_missing=True) }}"
-  when: item.0.name in (ssh_admin_uid.results | selectattr('rc', 'equalto', 0) | map(attribute='item.name') | list)
+  when: >-
+    item.0.mode == 'shared'
+    or item.0.state == 'present'
+    or item.0.name in (ssh_admin_uid.results | selectattr('rc', 'equalto', 0) | map(attribute='item.name') | list)
   loop_control:
     label: "{{ item.0.name }}"
 
