@@ -2,6 +2,38 @@ import { prisma } from './prisma'
 import { reconcile } from './reconcile'
 import { planNetbox, type RemoteServer } from './sync-plan'
 
+/**
+ * Build the Authorization header value for NetBox API requests.
+ *
+ * NetBox v1 tokens use the `Token` scheme, while NetBox v2 tokens (`nbt_...`)
+ * use the `Bearer` scheme. This function normalizes user input to the correct
+ * format, handling cases where users paste values with or without the scheme.
+ */
+export function buildNetBoxAuthHeader(rawToken: string): string {
+  const trimmed = rawToken.trim()
+  if (!trimmed) throw new Error('NetBox token cannot be empty')
+
+  let strippedToken = trimmed
+
+  const bearerMatch = /^bearer(\s+(.*))?$/i.exec(trimmed)
+  if (bearerMatch) {
+    strippedToken = (bearerMatch[2] ?? '').trim()
+    if (!strippedToken) throw new Error('NetBox token cannot be empty')
+  }
+
+  const tokenMatch = /^token(\s+(.*))?$/i.exec(trimmed)
+  if (tokenMatch) {
+    strippedToken = (tokenMatch[2] ?? '').trim()
+    if (!strippedToken) throw new Error('NetBox token cannot be empty')
+  }
+
+  if (strippedToken.startsWith('nbt_')) {
+    return `Bearer ${strippedToken}`
+  }
+
+  return `Token ${strippedToken}`
+}
+
 type NetboxList = {
   next?: string | null
   results?: {
@@ -23,9 +55,10 @@ async function list(start: string, token: string): Promise<RemoteServer[]> {
   const servers: RemoteServer[] = []
   let url: string | null = start
   const kind = start.includes('/virtualization/') ? 'virt' : 'dcim'
+  const authHeader = buildNetBoxAuthHeader(token)
   while (url) {
     const response = await fetch(url, {
-      headers: { Authorization: `Token ${token}`, Accept: 'application/json' },
+      headers: { Authorization: authHeader, Accept: 'application/json' },
       signal: AbortSignal.timeout(20000),
     })
     if (!response.ok) throw new Error(`NetBox request failed (${response.status})`)
