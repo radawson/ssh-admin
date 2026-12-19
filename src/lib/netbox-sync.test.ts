@@ -14,6 +14,11 @@ describe('buildNetBoxAuthHeader', () => {
       expect(buildNetBoxAuthHeader('TOKEN abc123def456')).toBe('Token abc123def456')
       expect(buildNetBoxAuthHeader('token abc123def456')).toBe('Token abc123def456')
     })
+
+    it('converts Bearer prefix to Token for v1 tokens', () => {
+      expect(buildNetBoxAuthHeader('Bearer abc123def456')).toBe('Token abc123def456')
+      expect(buildNetBoxAuthHeader('BEARER abc123def456')).toBe('Token abc123def456')
+    })
   })
 
   describe('v2 tokens (nbt_...)', () => {

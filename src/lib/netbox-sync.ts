@@ -13,28 +13,25 @@ export function buildNetBoxAuthHeader(rawToken: string): string {
   const trimmed = rawToken.trim()
   if (!trimmed) throw new Error('NetBox token cannot be empty')
 
+  let strippedToken = trimmed
+
   const bearerMatch = /^bearer(\s+(.*))?$/i.exec(trimmed)
   if (bearerMatch) {
-    const rest = (bearerMatch[2] ?? '').trim()
-    if (!rest) throw new Error('NetBox token cannot be empty')
-    return `Bearer ${rest}`
+    strippedToken = (bearerMatch[2] ?? '').trim()
+    if (!strippedToken) throw new Error('NetBox token cannot be empty')
   }
 
   const tokenMatch = /^token(\s+(.*))?$/i.exec(trimmed)
   if (tokenMatch) {
-    const rest = (tokenMatch[2] ?? '').trim()
-    if (!rest) throw new Error('NetBox token cannot be empty')
-    if (rest.startsWith('nbt_')) {
-      return `Bearer ${rest}`
-    }
-    return `Token ${rest}`
+    strippedToken = (tokenMatch[2] ?? '').trim()
+    if (!strippedToken) throw new Error('NetBox token cannot be empty')
   }
 
-  if (trimmed.startsWith('nbt_')) {
-    return `Bearer ${trimmed}`
+  if (strippedToken.startsWith('nbt_')) {
+    return `Bearer ${strippedToken}`
   }
 
-  return `Token ${trimmed}`
+  return `Token ${strippedToken}`
 }
 
 type NetboxList = {
