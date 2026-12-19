@@ -2,6 +2,8 @@
 
 Server import is read-only. Create a NetBox token that can read devices and virtual machines and nothing else. Put it in `NETBOX_TOKEN`. `NETBOX_URL` is the site origin, with no trailing path.
 
+Both NetBox v1 tokens (plain API key) and v2 tokens (`nbt_...`) are supported. Paste the token value only; the app detects the format and uses the correct HTTP Authorization scheme (`Token` for v1, `Bearer` for v2).
+
 `NETBOX_FILTER` is a query string applied to both `/api/dcim/devices/` and `/api/virtualization/virtual-machines/`, for example `tag=ssh-managed`.
 
 A device or VM is imported when it has a primary IP. The prefix length is stripped. The id is stored as `dcim:{id}` or `virt:{id}` so the two tables cannot collide. Status `active` or `staged` is enabled. Anything else is stored disabled.
