@@ -31,14 +31,24 @@ export function decodeJwtPayload(token: string | undefined): KeycloakClaims | un
 }
 
 /**
+ * Safely extract string roles from a potentially malformed roles value.
+ * Handles cases where roles is not an array or contains non-string values.
+ */
+function safeRolesArray(roles: unknown): string[] {
+  if (!Array.isArray(roles)) return []
+  return roles.filter((role): role is string => typeof role === 'string')
+}
+
+/**
  * Extract all roles from a claims object (profile or decoded token).
+ * Safely handles malformed claims (non-array roles, non-string values).
  */
 export function extractRoles(claims: KeycloakClaims | undefined, clientId: string): string[] {
   if (!claims) return []
   return [
-    ...(claims.realm_access?.roles || []),
-    ...(claims.resource_access?.[clientId]?.roles || []),
-    ...(claims.roles || []),
+    ...safeRolesArray(claims.realm_access?.roles),
+    ...safeRolesArray(claims.resource_access?.[clientId]?.roles),
+    ...safeRolesArray(claims.roles),
   ].map((role) => role.toLowerCase())
 }
 

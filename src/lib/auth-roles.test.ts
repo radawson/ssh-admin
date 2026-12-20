@@ -132,6 +132,64 @@ describe('extractRoles', () => {
     expect(extractRoles({ realm_access: {} }, 'client')).toEqual([])
     expect(extractRoles({ resource_access: { client: {} } }, 'client')).toEqual([])
   })
+
+  describe('malformed claims', () => {
+    it('handles realm_access.roles as object instead of array', () => {
+      const claims = { realm_access: { roles: { admin: true } } } as unknown as {
+        realm_access: { roles: string[] }
+      }
+      expect(extractRoles(claims, 'client')).toEqual([])
+    })
+
+    it('handles resource_access[clientId].roles as object instead of array', () => {
+      const claims = {
+        resource_access: { client: { roles: { editor: true } } },
+      } as unknown as { resource_access: Record<string, { roles: string[] }> }
+      expect(extractRoles(claims, 'client')).toEqual([])
+    })
+
+    it('handles direct roles claim as object instead of array', () => {
+      const claims = { roles: { viewer: true } } as unknown as { roles: string[] }
+      expect(extractRoles(claims, 'client')).toEqual([])
+    })
+
+    it('filters out null values in roles array', () => {
+      const claims = { roles: ['admin', null, 'user'] } as unknown as { roles: string[] }
+      expect(extractRoles(claims, 'client')).toEqual(['admin', 'user'])
+    })
+
+    it('filters out numeric values in roles array', () => {
+      const claims = { roles: ['admin', 123, 'user'] } as unknown as { roles: string[] }
+      expect(extractRoles(claims, 'client')).toEqual(['admin', 'user'])
+    })
+
+    it('filters out object values in roles array', () => {
+      const claims = { roles: ['admin', { role: 'editor' }, 'user'] } as unknown as {
+        roles: string[]
+      }
+      expect(extractRoles(claims, 'client')).toEqual(['admin', 'user'])
+    })
+
+    it('filters out undefined values in roles array', () => {
+      const claims = { roles: ['admin', undefined, 'user'] } as unknown as { roles: string[] }
+      expect(extractRoles(claims, 'client')).toEqual(['admin', 'user'])
+    })
+
+    it('handles roles as string instead of array', () => {
+      const claims = { roles: 'admin' } as unknown as { roles: string[] }
+      expect(extractRoles(claims, 'client')).toEqual([])
+    })
+
+    it('handles roles as number instead of array', () => {
+      const claims = { roles: 42 } as unknown as { roles: string[] }
+      expect(extractRoles(claims, 'client')).toEqual([])
+    })
+
+    it('handles completely empty array values', () => {
+      const claims = { roles: [] }
+      expect(extractRoles(claims, 'client')).toEqual([])
+    })
+  })
 })
 
 describe('profileIsAdmin', () => {
@@ -257,6 +315,38 @@ describe('isAdmin (combined profile + access token check)', () => {
     it('still works with profile when access token is malformed', () => {
       const profile = { realm_access: { roles: ['admin'] } }
       expect(isAdmin(profile, { access_token: 'malformed' })).toBe(true)
+    })
+
+    it('handles malformed realm_access.roles in access token without throwing', () => {
+      const accessToken = makeJwt({ realm_access: { roles: { admin: true } } })
+      expect(() => isAdmin({}, { access_token: accessToken })).not.toThrow()
+      expect(isAdmin({}, { access_token: accessToken })).toBe(false)
+    })
+
+    it('handles null values in roles array in access token without throwing', () => {
+      const accessToken = makeJwt({ roles: ['admin', null, 'user'] })
+      expect(() => isAdmin({}, { access_token: accessToken })).not.toThrow()
+      expect(isAdmin({}, { access_token: accessToken })).toBe(true)
+    })
+
+    it('handles object values in roles array in access token without throwing', () => {
+      const accessToken = makeJwt({ roles: [{ role: 'admin' }, 'ssh_admin'] })
+      expect(() => isAdmin({}, { access_token: accessToken })).not.toThrow()
+      expect(isAdmin({}, { access_token: accessToken })).toBe(true)
+    })
+
+    it('handles malformed profile claims without throwing', () => {
+      const profile = { realm_access: { roles: { admin: true } } } as unknown as {
+        realm_access: { roles: string[] }
+      }
+      expect(() => isAdmin(profile, undefined)).not.toThrow()
+      expect(isAdmin(profile, undefined)).toBe(false)
+    })
+
+    it('handles profile with non-string roles without throwing', () => {
+      const profile = { roles: [null, 123, 'admin'] } as unknown as { roles: string[] }
+      expect(() => isAdmin(profile, undefined)).not.toThrow()
+      expect(isAdmin(profile, undefined)).toBe(true)
     })
   })
 
