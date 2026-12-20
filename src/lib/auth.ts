@@ -1,6 +1,6 @@
 import type { NextAuthOptions } from 'next-auth'
 import KeycloakProvider from 'next-auth/providers/keycloak'
-import { profileIsAdmin } from './admin-roles'
+import { isAdmin, profileIsAdmin } from './admin-roles'
 import { prisma } from './prisma'
 
 type KeycloakProfile = {
@@ -14,7 +14,7 @@ type KeycloakProfile = {
   roles?: string[]
 }
 
-export { profileIsAdmin } from './admin-roles'
+export { isAdmin, profileIsAdmin } from './admin-roles'
 
 export const authOptions: NextAuthOptions = {
   providers: [
@@ -28,7 +28,7 @@ export const authOptions: NextAuthOptions = {
     async signIn({ user, account, profile }) {
       if (account?.provider !== 'keycloak') return false
       const kc = profile as KeycloakProfile | undefined
-      if (!profileIsAdmin(kc)) return false
+      if (!isAdmin(kc, account)) return false
       const id = user.id || kc?.sub
       const email = user.email || kc?.email
       if (!id || !email) return false

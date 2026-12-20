@@ -14,6 +14,8 @@ Set `KEYCLOAK_ID`, `KEYCLOAK_SECRET`, and `KEYCLOAK_ISSUER` (`https://keycloak.e
 
 `KEYCLOAK_ADMIN_ROLES` is a comma-separated list. The default is `admin,ssh_admin`. A user must have one of those names as a realm role, a client role on this client, or a direct `roles` claim. Everyone else is rejected in the sign-in callback and never gets a session.
 
+Roles are checked in both the **ID token / userinfo** (profile claims) and the **access token**. This matches Keycloak's default token layout where the built-in `roles` client scope puts roles in the access token only. No custom mapper with "Add to ID token" is required.
+
 Revealing or downloading a private key requires `auth_time` within `REVEAL_MAX_AUTH_AGE` seconds (default 300). The browser sends the user back through Keycloak with `max_age` and `prompt=login`.
 
 ## Sync client
